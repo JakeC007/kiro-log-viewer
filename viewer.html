@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kiro Log Viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0d0d0f;
+    --bg1:       #141416;
+    --bg2:       #1a1a1d;
+    --bg3:       #222226;
+    --bg4:       #2a2a2f;
+    --border:    #2e2e34;
+    --border2:   #3a3a42;
+    --text:      #e2e2e8;
+    --text2:     #9090a0;
+    --text3:     #5a5a6a;
+    --accent:    #6c8ebf;
+    --accent2:   #4a6fa5;
+    --green:     #4caf7d;
+    --amber:     #e0a84a;
+    --red:       #e05555;
+    --user-bg:   #1a2333;
+    --user-border: #2a3f5f;
+    --ai-bg:     #1a1a1d;
+    --ai-border: #2e2e34;
+    --highlight: #3a3000;
+    --mono:      'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    --sans:      'Inter', system-ui, sans-serif;
+    --col-left:  240px;
+    --col-mid:   260px;
+  }
+
+  html, body { height: 100%; overflow: hidden; }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  /* ── Layout ─────────────────────────────────────────── */
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  #searchbar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    background: var(--bg1);
+    border-bottom: 1px solid var(--border);
+    z-index: 10;
+  }
+
+  #searchbar input {
+    flex: 1;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    padding: 6px 12px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  #searchbar input:focus { border-color: var(--accent); }
+  #searchbar input::placeholder { color: var(--text3); }
+
+  #search-clear {
+    background: none; border: none; color: var(--text3);
+    cursor: pointer; font-size: 16px; padding: 2px 6px;
+    border-radius: 4px; line-height: 1;
+  }
+  #search-clear:hover { color: var(--text); background: var(--bg3); }
+
+  #columns {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+
+  .col {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-right: 1px solid var(--border);
+  }
+  #col-left  { width: var(--col-left);  flex-shrink: 0; }
+  #col-mid   { width: var(--col-mid);   flex-shrink: 0; }
+  #col-right { flex: 1; border-right: none; }
+
+  .col-header {
+    flex-shrink: 0;
+    padding: 10px 14px 8px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text3);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg1);
+  }
+
+  .col-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px 0;
+  }
+  .col-body::-webkit-scrollbar { width: 4px; }
+  .col-body::-webkit-scrollbar-track { background: transparent; }
+  .col-body::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 2px; }
+
+  /* ── User list ──────────────────────────────────────── */
+  .user-card {
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: background 0.1s;
+    border-left: 2px solid transparent;
+  }
+  .user-card:hover { background: var(--bg2); }
+  .user-card.active {
+    background: var(--bg3);
+    border-left-color: var(--accent);
+  }
+  .user-card .uid {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .user-card .meta {
+    font-size: 11px;
+    color: var(--text3);
+    margin-top: 2px;
+  }
+
+  /* ── Session list ───────────────────────────────────── */
+  .date-group { }
+  .date-header {
+    padding: 10px 14px 4px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text3);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .date-header::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .session-card {
+    padding: 7px 14px;
+    cursor: pointer;
+    transition: background 0.1s;
+    border-left: 2px solid transparent;
+  }
+  .session-card:hover { background: var(--bg2); }
+  .session-card.active {
+    background: var(--bg3);
+    border-left-color: var(--accent);
+  }
+  .session-card .stime {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text2);
+  }
+  .session-card .scount {
+    font-size: 11px;
+    color: var(--text3);
+  }
+
+  /* ── Conversation view ──────────────────────────────── */
+  #col-right .col-body { padding: 0; }
+
+  #usage-bar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 7px 20px;
+    background: var(--bg1);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--text3);
+    flex-wrap: wrap;
+  }
+  #usage-bar { gap: 0; padding: 6px 20px; }
+
+  .ubar-section {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+  }
+  .ubar-section:first-child { padding-left: 0; }
+  .ubar-divider {
+    width: 1px;
+    height: 14px;
+    background: var(--border2);
+    flex-shrink: 0;
+  }
+  .ubar-label {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-right: 2px;
+  }
+  .ubar-val {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text2);
+  }
+  .ubar-sep { color: var(--text3); font-size: 11px; }
+
+  .model-pill {
+    display: inline-flex;
+    width: 48px;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    vertical-align: middle;
+    flex-shrink: 0;
+  }
+  .pill-opus   { background: var(--accent);  height: 100%; }
+  .pill-sonnet { background: var(--green);   height: 100%; }
+
+  #convo-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+  }
+  #convo-scroll::-webkit-scrollbar { width: 4px; }
+  #convo-scroll::-webkit-scrollbar-track { background: transparent; }
+  #convo-scroll::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 2px; }
+
+  .message-pair {
+    margin-bottom: 24px;
+    transition: background 0.3s;
+    border-radius: 6px;
+    padding: 4px;
+  }
+  .message-pair.highlight { background: var(--highlight); }
+
+  /* User bubble */
+  .msg-user {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+  }
+  .msg-user .bubble {
+    max-width: 70%;
+    background: var(--user-bg);
+    border: 1px solid var(--user-border);
+    border-radius: 12px 12px 2px 12px;
+    padding: 10px 14px;
+  }
+
+  /* AI bubble */
+  .msg-ai {
+    display: flex;
+    justify-content: flex-start;
+  }
+  .msg-ai .bubble {
+    max-width: 85%;
+    background: var(--ai-bg);
+    border: 1px solid var(--ai-border);
+    border-radius: 2px 12px 12px 12px;
+    padding: 10px 14px;
+  }
+
+  .bubble .ts {
+    font-size: 10px;
+    color: var(--text3);
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bubble .ts .role-label {
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-size: 9px;
+  }
+  .msg-user .role-label { color: var(--accent); }
+  .msg-ai .role-label { color: var(--green); }
+
+  .bubble .content {
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Raw prompt toggle */
+  .raw-toggle {
+    font-size: 10px;
+    color: var(--text3);
+    cursor: pointer;
+    margin-top: 6px;
+    display: inline-block;
+    border-bottom: 1px dotted var(--text3);
+  }
+  .raw-toggle:hover { color: var(--text2); }
+  .raw-content {
+    display: none;
+    margin-top: 8px;
+    padding: 8px;
+    background: var(--bg3);
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text3);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .raw-content.visible { display: block; }
+
+  /* Code blocks */
+  .code-block-wrap {
+    position: relative;
+    margin: 8px 0;
+    background: var(--bg);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .code-block-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 10px;
+    background: var(--bg3);
+    border-bottom: 1px solid var(--border);
+  }
+  .code-lang {
+    font-size: 10px;
+    color: var(--text3);
+    letter-spacing: 0.04em;
+    text-transform: lowercase;
+  }
+  .copy-btn {
+    background: none;
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    color: var(--text3);
+    cursor: pointer;
+    font-size: 10px;
+    padding: 2px 7px;
+    font-family: var(--sans);
+    transition: all 0.15s;
+  }
+  .copy-btn:hover { color: var(--text); border-color: var(--text3); }
+  .copy-btn.copied { color: var(--green); border-color: var(--green); }
+  .code-block-wrap pre {
+    padding: 12px 14px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text);
+    white-space: pre;
+    margin: 0;
+  }
+
+  /* ── Empty / loading states ─────────────────────────── */
+  .empty-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--text3);
+    font-size: 12px;
+    text-align: center;
+    padding: 20px;
+    line-height: 1.8;
+  }
+
+  /* ── Search results overlay ─────────────────────────── */
+  #search-results {
+    display: none;
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: var(--bg);
+    z-index: 5;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #search-results.visible { display: flex; }
+
+  #search-results-header {
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--text3);
+    background: var(--bg1);
+    flex-shrink: 0;
+  }
+
+  #search-results-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+  #search-results-list::-webkit-scrollbar { width: 4px; }
+  #search-results-list::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 2px; }
+
+  .search-result {
+    padding: 10px 20px;
+    cursor: pointer;
+    border-left: 2px solid transparent;
+    transition: background 0.1s;
+  }
+  .search-result:hover { background: var(--bg2); border-left-color: var(--accent); }
+  .search-result .sr-meta {
+    font-size: 10px;
+    color: var(--text3);
+    margin-bottom: 4px;
+  }
+  .search-result .sr-snippet {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text2);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 60px;
+    overflow: hidden;
+  }
+  .search-result mark {
+    background: var(--highlight);
+    color: var(--amber);
+    border-radius: 2px;
+    padding: 0 1px;
+  }
+
+  /* ── Fade transition ────────────────────────────────── */
+  .fade-in { animation: fadeIn 0.12s ease; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  .spinner {
+    display: inline-block;
+    width: 12px; height: 12px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="searchbar">
+    <input type="text" id="search-input" placeholder="Search prompts and responses..." autocomplete="off" spellcheck="false">
+    <button id="search-clear" title="Clear search">×</button>
+  </div>
+
+  <div id="columns" style="position:relative;">
+    <!-- Left: user list -->
+    <div class="col" id="col-left">
+      <div class="col-header">Users</div>
+      <div class="col-body" id="user-list">
+        <div class="empty-state"><span class="spinner"></span></div>
+      </div>
+    </div>
+
+    <!-- Middle: session list -->
+    <div class="col" id="col-mid">
+      <div class="col-header">Sessions</div>
+      <div class="col-body" id="session-list">
+        <div class="empty-state" id="session-empty">Select a user</div>
+      </div>
+    </div>
+
+    <!-- Right: conversation -->
+    <div class="col" id="col-right">
+      <div class="col-header" id="convo-header">Conversation</div>
+      <div id="usage-bar" style="display:none;"></div>
+      <div id="convo-scroll">
+        <div class="empty-state" id="convo-empty">Select a session</div>
+      </div>
+    </div>
+
+    <!-- Search results overlay (inside #columns so it covers all 3 cols) -->
+    <div id="search-results">
+      <div id="search-results-header">No results yet</div>
+      <div id="search-results-list"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+const state = {
+  users: [],
+  selectedUser: null,
+  sessions: [],
+  selectedSession: null,
+  usage: {},          // user_id -> [rows]
+  searchTimeout: null,
+  highlightId: null,
+};
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+async function api(path) {
+  const r = await fetch(path);
+  if (!r.ok) {
+    // Try to read the JSON error body for a useful message
+    try {
+      const body = await r.json();
+      throw new Error(body.error || `${r.status} ${r.statusText}`);
+    } catch (e) {
+      if (e.message && !e.message.startsWith('{')) throw e;
+      throw new Error(`${r.status} ${r.statusText}`);
+    }
+  }
+  return r.json();
+}
+
+function shortUid(uid) {
+  // Show first 8 chars for display
+  return uid ? uid.substring(0, 8) + '…' : '—';
+}
+
+function fmtDate(isoStr) {
+  if (!isoStr) return '—';
+  const d = new Date(isoStr);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function fmtDateShort(isoStr) {
+  if (!isoStr) return '—';
+  const d = new Date(isoStr);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function fmtTime(isoStr) {
+  if (!isoStr) return '—';
+  const d = new Date(isoStr);
+  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function fmtDuration(startIso, endIso) {
+  if (!startIso || !endIso) return '';
+  const diffMs = new Date(endIso) - new Date(startIso);
+  if (diffMs <= 0) return '<1m';
+  const h = Math.floor(diffMs / 3600000);
+  const m = Math.floor((diffMs % 3600000) / 60000);
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+function fmtDateTime(isoStr) {
+  if (!isoStr) return '—';
+  const d = new Date(isoStr);
+  return d.toLocaleString('en-US', {
+    month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  });
+}
+
+function groupByDate(sessions) {
+  const groups = {};
+  for (const s of sessions) {
+    const d = s.start_time ? fmtDate(s.start_time) : 'Unknown';
+    if (!groups[d]) groups[d] = [];
+    groups[d].push(s);
+  }
+  return groups;
+}
+
+function sessionDateKey(session_id) {
+  // session_id format: {user_id}_{YYYYMMDD}_{idx}
+  const parts = session_id.split('_');
+  if (parts.length >= 2) {
+    const dateStr = parts[parts.length - 2];
+    if (/^\d{8}$/.test(dateStr)) {
+      return `${dateStr.slice(0,4)}-${dateStr.slice(4,6)}-${dateStr.slice(6,8)}`;
+    }
+  }
+  return null;
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ── Code block rendering ──────────────────────────────────────────────────────
+function renderContent(text) {
+  if (!text) return '<span style="color:var(--text3);">(empty)</span>';
+
+  const parts = [];
+  const codeRegex = /```(\w*)\n?([\s\S]*?)```/g;
+  let last = 0, m;
+
+  while ((m = codeRegex.exec(text)) !== null) {
+    // Text before code block
+    if (m.index > last) {
+      parts.push(`<span class="content">${escapeHtml(text.slice(last, m.index))}</span>`);
+    }
+    const lang = m[1] || 'code';
+    const code = m[2];
+    const id = 'cb_' + Math.random().toString(36).slice(2);
+    parts.push(`
+      <div class="code-block-wrap">
+        <div class="code-block-header">
+          <span class="code-lang">${escapeHtml(lang)}</span>
+          <button class="copy-btn" onclick="copyCode('${id}', this)">copy</button>
+        </div>
+        <pre id="${id}">${escapeHtml(code)}</pre>
+      </div>
+    `);
+    last = m.index + m[0].length;
+  }
+
+  if (last < text.length) {
+    parts.push(`<span class="content">${escapeHtml(text.slice(last))}</span>`);
+  }
+
+  return parts.join('');
+}
+
+function copyCode(id, btn) {
+  const pre = document.getElementById(id);
+  if (!pre) return;
+  navigator.clipboard.writeText(pre.textContent).then(() => {
+    btn.textContent = 'copied!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'copy'; btn.classList.remove('copied'); }, 1500);
+  });
+}
+
+// ── Users ─────────────────────────────────────────────────────────────────────
+async function loadUsers() {
+  try {
+    const users = await api('/api/users');
+    state.users = users;
+    renderUsers(users);
+  } catch (e) {
+    document.getElementById('user-list').innerHTML =
+      `<div class="empty-state">Error: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function renderUsers(users) {
+  const el = document.getElementById('user-list');
+  if (!users.length) {
+    el.innerHTML = '<div class="empty-state">No users found</div>';
+    return;
+  }
+  el.innerHTML = users.map(u => `
+    <div class="user-card" onclick="selectUser('${u.user_id}')" data-uid="${escapeHtml(u.user_id)}">
+      <div class="uid" title="${escapeHtml(u.user_id)}">${escapeHtml(shortUid(u.user_id))}</div>
+      <div class="meta">${u.total_messages} msgs · ${fmtDateShort(u.first_seen)} – ${fmtDate(u.last_seen)}</div>
+    </div>
+  `).join('');
+}
+
+async function selectUser(uid) {
+  state.selectedUser = uid;
+  state.selectedSession = null;
+
+  // Highlight active card
+  document.querySelectorAll('.user-card').forEach(c => c.classList.remove('active'));
+  document.querySelector(`.user-card[data-uid="${CSS.escape(uid)}"]`)?.classList.add('active');
+
+  // Clear right panel
+  document.getElementById('convo-scroll').innerHTML =
+    '<div class="empty-state" id="convo-empty">Select a session</div>';
+  document.getElementById('usage-bar').style.display = 'none';
+  document.getElementById('convo-header').textContent = 'Conversation';
+
+  // Load sessions + usage in parallel
+  const sessionEl = document.getElementById('session-list');
+  sessionEl.innerHTML = '<div class="empty-state"><span class="spinner"></span></div>';
+
+  try {
+    const [sessions, usage] = await Promise.all([
+      api(`/api/user/${encodeURIComponent(uid)}`),
+      api(`/api/usage/${encodeURIComponent(uid)}`),
+    ]);
+    state.sessions = sessions;
+    state.usage[uid] = usage;
+    renderSessions(sessions);
+  } catch (e) {
+    sessionEl.innerHTML = `<div class="empty-state">Error: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+// ── Sessions ──────────────────────────────────────────────────────────────────
+function renderSessions(sessions) {
+  const el = document.getElementById('session-list');
+  if (!sessions.length) {
+    el.innerHTML = '<div class="empty-state">No sessions</div>';
+    return;
+  }
+
+  const groups = groupByDate(sessions);
+  let html = '';
+  for (const [date, slist] of Object.entries(groups)) {
+    html += `<div class="date-group">
+      <div class="date-header">${escapeHtml(date)}</div>`;
+    for (const s of slist) {
+      html += `
+        <div class="session-card" onclick="selectSession('${s.session_id}')" data-sid="${escapeHtml(s.session_id)}">
+          <div class="stime">${fmtTime(s.start_time)}</div>
+          <div class="scount">${fmtTime(s.start_time)} · ${fmtDuration(s.start_time, s.end_time)}</div>
+        </div>`;
+    }
+    html += `</div>`;
+  }
+  el.innerHTML = html;
+  el.classList.add('fade-in');
+}
+
+// ── Conversation ──────────────────────────────────────────────────────────────
+async function selectSession(sessionId, highlightId) {
+  state.selectedSession = sessionId;
+  state.highlightId = highlightId || null;
+
+  document.querySelectorAll('.session-card').forEach(c => c.classList.remove('active'));
+  document.querySelector(`.session-card[data-sid="${CSS.escape(sessionId)}"]`)?.classList.add('active');
+
+  const scrollEl = document.getElementById('convo-scroll');
+  scrollEl.innerHTML = '<div class="empty-state"><span class="spinner"></span></div>';
+  document.getElementById('usage-bar').style.display = 'none';
+
+  try {
+    const messages = await api(`/api/session/${encodeURIComponent(sessionId)}`);
+    renderConversation(messages, sessionId);
+  } catch (e) {
+    scrollEl.innerHTML = `<div class="empty-state">Error: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function renderConversation(messages, sessionId) {
+  const scrollEl = document.getElementById('convo-scroll');
+  const uid = state.selectedUser;
+
+  // Usage bar
+  // renderUsageBar called after visible is computed — see below
+
+  // Drop empty prompts, then deduplicate consecutive identical content within 60s
+  const nonEmpty = messages.filter(m => (m.prompt_clean || m.prompt_raw || '').trim());
+  const visible = nonEmpty.filter((m, i) => {
+    if (i === 0) return true;
+    const prev = nonEmpty[i - 1];
+    const sameContent = (m.prompt_clean || m.prompt_raw || '') === (prev.prompt_clean || prev.prompt_raw || '');
+    const gap = Math.abs(new Date(m.timestamp) - new Date(prev.timestamp)) / 1000;
+    return !(sameContent && gap < 60);
+  });
+
+  // Header
+  document.getElementById('convo-header').textContent =
+    `Conversation · ${visible.length} exchanges (${visible.length * 2} bubbles)`;
+
+  if (!visible.length) {
+    scrollEl.innerHTML = '<div class="empty-state">No messages</div>';
+    return;
+  }
+
+  // Usage bar — now we have visible so we can pass session stats
+  const sessionStart = visible[0]?.timestamp;
+  const sessionEnd   = visible[visible.length - 1]?.timestamp;
+  renderUsageBar(sessionId, uid, visible.length, sessionStart, sessionEnd);
+
+  let html = '';
+  for (const msg of visible) {
+    const isHighlight = state.highlightId && msg.request_id === state.highlightId;
+    const showRawId = 'raw_' + msg.request_id.replace(/[^a-zA-Z0-9]/g, '_');
+    const showRawContentId = 'rawc_' + msg.request_id.replace(/[^a-zA-Z0-9]/g, '_');
+
+    const promptDisplay = msg.prompt_clean || msg.prompt_raw || '';
+    const hasRaw = msg.prompt_raw && msg.prompt_raw !== msg.prompt_clean;
+
+    html += `
+      <div class="message-pair ${isHighlight ? 'highlight' : ''}" id="msg_${escapeHtml(msg.request_id)}">
+        <div class="msg-user">
+          <div class="bubble">
+            <div class="ts">
+              <span class="role-label">You</span>
+              <span>${fmtDateTime(msg.timestamp)}</span>
+              ${msg.trigger_type ? `<span style="color:var(--text3);">${escapeHtml(msg.trigger_type)}</span>` : ''}
+            </div>
+            <div>${renderContent(promptDisplay)}</div>
+            ${hasRaw ? `
+              <span class="raw-toggle" id="${showRawId}" onclick="toggleRaw('${showRawId}','${showRawContentId}')">show raw prompt</span>
+              <div class="raw-content" id="${showRawContentId}">${escapeHtml(msg.prompt_raw)}</div>
+            ` : ''}
+          </div>
+        </div>
+        <div class="msg-ai">
+          <div class="bubble">
+            <div class="ts">
+              <span class="role-label">Kiro</span>
+              ${msg.model_id ? `<span>${escapeHtml(msg.model_id)}</span>` : ''}
+            </div>
+            <div>${renderContent(msg.response || '(no response)')}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  scrollEl.innerHTML = html;
+  scrollEl.classList.add('fade-in');
+
+  // Scroll to highlighted message or top
+  if (state.highlightId) {
+    const el = document.getElementById(`msg_${state.highlightId}`);
+    if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  } else {
+    scrollEl.scrollTop = 0;
+  }
+}
+
+function toggleRaw(toggleId, contentId) {
+  const toggle = document.getElementById(toggleId);
+  const content = document.getElementById(contentId);
+  if (!toggle || !content) return;
+  const visible = content.classList.toggle('visible');
+  toggle.textContent = visible ? 'hide raw prompt' : 'show raw prompt';
+}
+
+function renderUsageBar(sessionId, uid, exchanges, sessionStart, sessionEnd) {
+  const bar = document.getElementById('usage-bar');
+  if (!uid) { bar.style.display = 'none'; return; }
+
+  const dateKey = sessionDateKey(sessionId);
+  const usageRow = (dateKey && state.usage[uid])
+    ? state.usage[uid].find(r => r.date === dateKey)
+    : null;
+
+  // ── Session section ────────────────────────────────────────────────
+  const duration = fmtDuration(sessionStart, sessionEnd);
+  const totalBubbles = exchanges * 2;
+  const sessionHtml = `
+    <div class="ubar-section">
+      <span class="ubar-label">session</span>
+      <span class="ubar-val">${duration}</span>
+      <span class="ubar-sep">·</span>
+      <span class="ubar-val">${exchanges} exchanges</span>
+    </div>`;
+
+  // ── Day section ────────────────────────────────────────────────────
+  let dayHtml = '';
+  if (usageRow) {
+    const opus   = usageRow.opus_messages   ?? 0;
+    const sonnet = usageRow.sonnet_messages ?? 0;
+    const total  = opus + sonnet || 1;
+    const opusPct   = Math.round((opus   / total) * 100);
+    const sonnetPct = 100 - opusPct;
+    const credits = usageRow.credits_used != null
+      ? usageRow.credits_used.toFixed(1)
+      : '—';
+
+    const pillHtml = (opus + sonnet > 0) ? `
+      <span class="model-pill" title="opus ${opusPct}% / sonnet ${sonnetPct}%">
+        <span class="pill-opus"  style="width:${opusPct}%"></span>
+        <span class="pill-sonnet" style="width:${sonnetPct}%"></span>
+      </span>
+      <span class="ubar-val">${opus} opus / ${sonnet} sonnet</span>
+    ` : '';
+
+    dayHtml = `
+      <div class="ubar-section">
+        <span class="ubar-label">day</span>
+        <span class="ubar-val">${fmtDate(sessionStart)}</span>
+        <span class="ubar-sep">·</span>
+        <span class="ubar-val">${usageRow.total_messages ?? '—'} msgs</span>
+        <span class="ubar-sep">·</span>
+        <span class="ubar-val">${credits} credits</span>
+        ${pillHtml ? `<span class="ubar-sep">·</span>${pillHtml}` : ''}
+      </div>`;
+  }
+
+  bar.innerHTML = sessionHtml +
+    (dayHtml ? `<div class="ubar-divider"></div>${dayHtml}` : '');
+  bar.style.display = 'flex';
+}
+
+// ── Search ────────────────────────────────────────────────────────────────────
+function highlightMatch(text, query) {
+  if (!text || !query) return escapeHtml(text || '');
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(${escaped})`, 'gi');
+  return escapeHtml(text).replace(re, '<mark>$1</mark>').replace(/&lt;mark&gt;/g, '<mark>').replace(/&lt;\/mark&gt;/g, '</mark>');
+}
+
+function snippetAround(text, query, radius = 120) {
+  if (!text) return '';
+  const idx = text.toLowerCase().indexOf(query.toLowerCase());
+  if (idx === -1) return text.slice(0, radius * 2);
+  const start = Math.max(0, idx - radius);
+  const end = Math.min(text.length, idx + query.length + radius);
+  return (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
+}
+
+let searchAbort = null;
+
+async function doSearch(query) {
+  const resultsEl = document.getElementById('search-results');
+  const listEl = document.getElementById('search-results-list');
+  const headerEl = document.getElementById('search-results-header');
+
+  if (!query.trim()) {
+    resultsEl.classList.remove('visible');
+    return;
+  }
+
+  resultsEl.classList.add('visible');
+  headerEl.textContent = 'Searching…';
+  listEl.innerHTML = '<div class="empty-state"><span class="spinner"></span></div>';
+
+  try {
+    const results = await api(`/api/search?q=${encodeURIComponent(query)}`);
+    headerEl.textContent = `${results.length} result${results.length !== 1 ? 's' : ''} for "${query}"`;
+
+    if (!results.length) {
+      listEl.innerHTML = '<div class="empty-state">No matches</div>';
+      return;
+    }
+
+    listEl.innerHTML = results.map(r => {
+      const snippet = snippetAround(r.prompt_clean || r.response || '', query);
+      const date = r.timestamp ? fmtDate(r.timestamp) : '—';
+      return `
+        <div class="search-result" onclick="goToResult('${r.session_id}', '${r.request_id}', '${r.user_id}')">
+          <div class="sr-meta">
+            <span title="${escapeHtml(r.user_id)}">${escapeHtml(shortUid(r.user_id))}</span>
+            · ${escapeHtml(date)}
+          </div>
+          <div class="sr-snippet">${highlightMatch(snippet, query)}</div>
+        </div>`;
+    }).join('');
+  } catch (e) {
+    headerEl.textContent = 'Error';
+    listEl.innerHTML = `<div class="empty-state">Error: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function goToResult(sessionId, requestId, userId) {
+  // Close search overlay
+  document.getElementById('search-results').classList.remove('visible');
+  document.getElementById('search-input').value = '';
+
+  // Navigate to user → session → highlight message
+  state.highlightId = requestId;
+
+  // Select user if needed
+  if (state.selectedUser !== userId) {
+    await selectUser(userId);
+  }
+
+  // Select session (highlight will be set by state)
+  await selectSession(sessionId, requestId);
+}
+
+// ── Event listeners ───────────────────────────────────────────────────────────
+const searchInput = document.getElementById('search-input');
+const searchClear = document.getElementById('search-clear');
+
+searchInput.addEventListener('input', (e) => {
+  clearTimeout(state.searchTimeout);
+  const q = e.target.value;
+  if (!q.trim()) {
+    document.getElementById('search-results').classList.remove('visible');
+    return;
+  }
+  state.searchTimeout = setTimeout(() => doSearch(q), 300);
+});
+
+searchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    searchInput.value = '';
+    document.getElementById('search-results').classList.remove('visible');
+    searchInput.blur();
+  }
+});
+
+searchClear.addEventListener('click', () => {
+  searchInput.value = '';
+  document.getElementById('search-results').classList.remove('visible');
+  searchInput.focus();
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+loadUsers();
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Claude project instructions
+CLAUDE.md
+
+# Database
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Raw data folders (not committed — add your own)
+kiro-logs/
+kiro-user-activity/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.env
+.venv/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
