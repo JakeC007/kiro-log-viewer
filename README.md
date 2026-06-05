@@ -2,6 +2,8 @@
 
 A local tool for browsing AWS S3 prompt logs exported from the Kiro IDE. Ingests raw `.json.gz` chat logs and `.csv` usage reports into a SQLite database and serves a web UI for exploring conversations.
 
+![screenshot](docs/screenshot.png)
+
 ## Features
 
 - Parses gzipped JSON chat logs and CSV usage reports into a local SQLite database
@@ -15,7 +17,7 @@ A local tool for browsing AWS S3 prompt logs exported from the Kiro IDE. Ingests
 ## Requirements
 
 - Python 3.8+
-- No external dependencies — standard library only
+- No external dependencies just the standard library only :star2:
 
 ## Setup
 
@@ -51,3 +53,4 @@ python server.py
 - Re-running `ingest.py` drops and recreates the tables, so it's safe to run repeatedly
 - `conversationId` is always null in the source logs; sessions are inferred from timing
 - If a prompt doesn't match the expected boilerplate pattern, `prompt_clean` falls back to the full raw prompt
+- Both the code and the README in this repo were cleaned up/refactored by claude
